@@ -1,4 +1,3 @@
-
 import * as THREE from 'three';
 
 export enum ColorMode {
@@ -14,13 +13,32 @@ export enum SpiroType {
 
 export enum RenderMode {
   TwoD = '2D',
-  ThreeD = '3D'
+  ThreeD = '3D',
 }
 
 export enum GeneratorMode {
   Spirograph = 'SPIROGRAPH',
   Fourier = 'FOURIER',
-  Text = 'TEXT'
+  Text = 'TEXT',
+}
+
+export enum TextModeStyle {
+  Upright3Plane = 'UPRIGHT_3PLANE',
+  DualWordShadow = 'DUAL_WORD',
+  FourierEpicycle = 'FOURIER_EPICYCLE',
+}
+
+export enum TextFontStyle {
+  Architectural = 'ARCHITECTURAL',
+  Calligraphy = 'CALLIGRAPHY',
+  NeonMono = 'NEON_MONO',
+}
+
+export enum CameraPreset {
+  Hero = 'HERO',
+  BackWall = 'BACK_WALL',
+  SideWall = 'SIDE_WALL',
+  Floor = 'FLOOR',
 }
 
 export enum ShapeType {
@@ -34,13 +52,13 @@ export enum ShapeType {
   Line = 'LINE',
   Cross = 'CROSS',
   Figure8 = 'FIGURE8',
-  Spiral = 'SPIRAL'
+  Spiral = 'SPIRAL',
 }
 
 export enum ZModulationType {
   None = 'NONE',
   Sine = 'SINE',
-  Fourier = 'FOURIER'
+  Fourier = 'FOURIER',
 }
 
 export interface Complex {
@@ -49,6 +67,20 @@ export interface Complex {
   freq: number;
   amp: number;
   phase: number;
+}
+
+export interface TubeRange {
+  pStart: number;
+  pEnd: number;
+  gStart: number;
+  gEnd: number;
+}
+
+export interface ProjectionRange {
+  start: number;
+  end: number;
+  vStart: number;
+  vEnd: number;
 }
 
 export interface SpiroConfig {
@@ -67,7 +99,7 @@ export interface SpiroConfig {
   lineWidth: number;
   opacity: number;
   drawSpeed: number;
-  
+
   // Primary Z Modulation (Back Wall)
   zAmplitude: number;
   zFrequency: number;
@@ -80,16 +112,28 @@ export interface SpiroConfig {
 
   perspective: boolean;
   showProjection: boolean;
-  showTrace: boolean; // Controls whether the main drawing line is visible
-  fourierCount: number; // Number of epicycles
-  
-  textPhrase: string; // Text to draw
-  videoFormat: string; // 'webm-vp9', 'webm-vp8', 'mp4'
+  showTrace: boolean;
+  fourierCount: number;
+
+  // Letter Drawing (2 Walls & Floor)
+  textPhrase: string;
+  textPhraseFloor: string;
+  textModeStyle: TextModeStyle;
+  textFontStyle: TextFontStyle;
+  calligraphicWidth: boolean;
+  dualWordFourier: boolean;
+
+  // Visuals & Camera
+  bloomEnabled: boolean;
+  bloomStrength: number;
+  autoOrbitOnFinish: boolean;
+
+  videoFormat: string;
 }
 
 export const DEFAULT_CONFIG: SpiroConfig = {
-  renderMode: RenderMode.TwoD, // Default to 2D for easier drawing discovery
-  generatorMode: GeneratorMode.Spirograph,
+  renderMode: RenderMode.ThreeD,
+  generatorMode: GeneratorMode.Text,
   type: SpiroType.Hypotrochoid,
   statorShape: ShapeType.Circle,
   rotorShape: ShapeType.Circle,
@@ -100,27 +144,49 @@ export const DEFAULT_CONFIG: SpiroConfig = {
   rotations: 15,
   color: '#00ffcc',
   colorMode: ColorMode.Rainbow,
-  lineWidth: 2,
-  opacity: 0.9,
+  lineWidth: 3,
+  opacity: 0.95,
   drawSpeed: 5,
-  
-  // Wave 1
-  zAmplitude: 40,
-  zFrequency: 5,
+
+  // Wave 1 (Back Wall / Vertical)
+  zAmplitude: 35,
+  zFrequency: 3,
   zModulationType: ZModulationType.Sine,
-  
-  // Wave 2
-  zAmplitude2: 0,
-  zFrequency2: 1,
-  zModulationType2: ZModulationType.None,
+
+  // Wave 2 (Side Wall / Depth)
+  zAmplitude2: 45,
+  zFrequency2: 2,
+  zModulationType2: ZModulationType.Sine,
 
   perspective: true,
   showProjection: true,
   showTrace: true,
-  fourierCount: 10,
-  textPhrase: 'Spiro',
-  videoFormat: 'webm-vp9'
+  fourierCount: 36,
+
+  textPhrase: 'SPIRO',
+  textPhraseFloor: 'VERSE',
+  textModeStyle: TextModeStyle.Upright3Plane,
+  textFontStyle: TextFontStyle.Calligraphy,
+  calligraphicWidth: true,
+  dualWordFourier: false,
+
+  bloomEnabled: true,
+  bloomStrength: 0.35,
+  autoOrbitOnFinish: true,
+
+  videoFormat: 'webm-vp9',
 };
+
+export interface EpicycleMeshPair {
+  circle: THREE.Line;
+  radius: THREE.Line;
+}
+
+export interface ZModMeshEntry extends EpicycleMeshPair {
+  amp: number;
+  freq: number;
+  phase: number;
+}
 
 export interface MechanicsRefs {
   mechanicsGroup: THREE.Group;
@@ -128,9 +194,11 @@ export interface MechanicsRefs {
   backWallGroup: THREE.Group;
   sideWallGroup: THREE.Group;
   floorEpicyclesGroup?: THREE.Group;
-  floorEpicycleMeshes: { circle: THREE.Line, radius: THREE.Line }[];
-  zModMeshesBack: { circle: THREE.Line, radius: THREE.Line, amp: number, freq: number, phase: number }[];
-  zModMeshesSide: { circle: THREE.Line, radius: THREE.Line, amp: number, freq: number, phase: number }[];
+  backEpicyclesGroup?: THREE.Group;
+  floorEpicycleMeshes: EpicycleMeshPair[];
+  backEpicycleMeshes: EpicycleMeshPair[];
+  zModMeshesBack: ZModMeshEntry[];
+  zModMeshesSide: ZModMeshEntry[];
   backConnector: THREE.Line;
   sideConnector: THREE.Line;
   connectorLine: THREE.Line;
@@ -142,5 +210,6 @@ export interface MechanicsRefs {
   heightLine: THREE.Line;
   sideDot: THREE.Mesh;
   backDot: THREE.Mesh;
+  floorDot: THREE.Mesh;
   tipLine: THREE.Line;
 }

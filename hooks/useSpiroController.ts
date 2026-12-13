@@ -1,64 +1,122 @@
-
-import { useState, useCallback, useEffect } from 'react';
-import { SpiroConfig, DEFAULT_CONFIG, Complex, GeneratorMode } from '../types';
-import { generateTextPath } from '../utils/textUtils';
+import { useState, useCallback, useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import {
+  SpiroConfig,
+  DEFAULT_CONFIG,
+  Complex,
+  GeneratorMode,
+  CameraPreset,
+  TextModeStyle,
+} from '../types';
+import {
+  computeOptimalEpicycleCount,
+  generateDualWordFourierData,
+  generateFourierTextLoop,
+} from '../utils/textUtils';
 import { dft } from '../utils/math';
+import { decodeConfigFromHash, encodeConfigToHash } from '../utils/configShare';
+import { StudioPreset } from '../utils/presets';
+import {
+  buildOBJString,
+  buildSVGString,
+  ProjectionPlane,
+  triggerFileDownload,
+} from '../utils/exporters';
+
+function loadInitialConfig(): SpiroConfig {
+  if (typeof window !== 'undefined' && window.location.hash) {
+    const decoded = decodeConfigFromHash(window.location.hash);
+    if (decoded) return decoded;
+  }
+  return DEFAULT_CONFIG;
+}
 
 export const useSpiroController = () => {
-  const [config, setConfig] = useState<SpiroConfig>(DEFAULT_CONFIG);
-  const [isSidebarOpen, setSidebarOpen] = useState(window.innerWidth > 768);
+  const [config, setConfig] = useState<SpiroConfig>(loadInitialConfig);
+  const [isSidebarOpen, setSidebarOpen] = useState(
+    typeof window !== 'undefined' ? window.innerWidth > 768 : true
+  );
   const [redrawTrigger, setRedrawTrigger] = useState(0);
   const [downloadTrigger, setDownloadTrigger] = useState(0);
   const [isRecording, setIsRecording] = useState(false);
   const [isPlaying, setIsPlaying] = useState(true);
   const [fourierData, setFourierData] = useState<Complex[]>([]);
-  
-  // New State for Recording Modal
   const [isRecordingModalOpen, setIsRecordingModalOpen] = useState(false);
+  const [cameraPreset, setCameraPreset] = useState<CameraPreset>(CameraPreset.Hero);
+  const [cameraPresetTrigger, setCameraPresetTrigger] = useState(0);
 
-  // EFFECT: Auto-generate Fourier data when typing text
+  const latestPathsRef = useRef<THREE.Vector3[][]>([]);
+
+  const handlePathsReady = useCallback((paths: THREE.Vector3[][]) => {
+    latestPathsRef.current = paths;
+  }, []);
+
+  // Auto-compute Fourier epicycles and optimal harmonic count when text or Fourier mode changes
   useEffect(() => {
-      if (config.generatorMode === GeneratorMode.Text && config.textPhrase) {
-          const timeoutId = setTimeout(() => {
-              // 1. Generate Points (Scale = 1.0)
-              const rawPoints = generateTextPath(config.textPhrase, 1.0);
-              
-              if (rawPoints.length === 0) {
-                  setFourierData([]);
-                  return;
-              }
+    if (config.generatorMode === GeneratorMode.Text && config.textPhrase.trim()) {
+      const timeoutId = setTimeout(() => {
+        if (
+          config.textModeStyle === TextModeStyle.DualWordShadow &&
+          config.dualWordFourier
+        ) {
+          const { backFourier, floorFourier } = generateDualWordFourierData(
+            config.textPhrase,
+            config.textPhraseFloor,
+            config.textFontStyle,
+            1.0,
+            360
+          );
+          setFourierData(backFourier);
+          const optimal = computeOptimalEpicycleCount(backFourier, floorFourier, 0.996);
+          setConfig((prev) =>
+            prev.fourierCount === optimal ? prev : { ...prev, fourierCount: optimal }
+          );
+          return;
+        }
 
-              // 2. Downsample for Performance 
-              const targetPoints = 600;
-              let downsampled = rawPoints;
-              if (rawPoints.length > targetPoints) {
-                  const step = Math.ceil(rawPoints.length / targetPoints);
-                  downsampled = rawPoints.filter((_, i) => i % step === 0);
-              }
+        const { points: loopPoints } = generateFourierTextLoop(
+          config.textPhrase,
+          1.0,
+          config.textFontStyle,
+          360
+        );
+        if (loopPoints.length === 0) {
+          setFourierData([]);
+          return;
+        }
 
-              // 3. Compute DFT
-              const fourier = dft(downsampled);
-              
-              // 4. Update Data
-              setFourierData(fourier);
-              
-              // 5. Auto-adjust epicycles for readability
-              setConfig(prev => ({ ...prev, fourierCount: fourier.length }));
-              
-          }, 300); // Debounce typing
+        const fourier = dft(loopPoints);
+        setFourierData(fourier);
 
-          return () => clearTimeout(timeoutId);
-      }
-  }, [config.textPhrase, config.generatorMode]);
+        if (config.textModeStyle === TextModeStyle.FourierEpicycle) {
+          const optimal = computeOptimalEpicycleCount(fourier, [], 0.995);
+          setConfig((prev) =>
+            prev.fourierCount === optimal ? prev : { ...prev, fourierCount: optimal }
+          );
+        }
+      }, 220);
+
+      return () => clearTimeout(timeoutId);
+    }
+  }, [
+    config.textPhrase,
+    config.textPhraseFloor,
+    config.textFontStyle,
+    config.textModeStyle,
+    config.dualWordFourier,
+    config.generatorMode,
+  ]);
 
   const handlePlay = useCallback(() => {
-    setRedrawTrigger(prev => prev + 1);
+    setRedrawTrigger((prev) => prev + 1);
     setIsPlaying(true);
-    if (window.innerWidth <= 768) setSidebarOpen(false);
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      setSidebarOpen(false);
+    }
   }, []);
 
   const togglePause = useCallback(() => {
-    setIsPlaying(prev => !prev);
+    setIsPlaying((prev) => !prev);
   }, []);
 
   const stop = useCallback(() => {
@@ -66,38 +124,96 @@ export const useSpiroController = () => {
   }, []);
 
   const toggleProjection = useCallback(() => {
-    setConfig(prev => ({ ...prev, showProjection: !prev.showProjection }));
+    setConfig((prev) => ({ ...prev, showProjection: !prev.showProjection }));
   }, []);
 
   const toggleTrace = useCallback(() => {
-    setConfig(prev => ({ ...prev, showTrace: !prev.showTrace }));
+    setConfig((prev) => ({ ...prev, showTrace: !prev.showTrace }));
   }, []);
 
   const handleDownload = useCallback(() => {
-    setDownloadTrigger(prev => prev + 1);
+    setDownloadTrigger((prev) => prev + 1);
   }, []);
 
-  // Updated Recording Handlers
+  const handleExportSVG = useCallback(
+    (plane: ProjectionPlane) => {
+      const svg = buildSVGString(latestPathsRef.current, plane, config.color);
+      triggerFileDownload(svg, `spiroverse-${plane}-${Date.now()}.svg`, 'image/svg+xml');
+    },
+    [config.color]
+  );
+
+  const handleExportOBJ = useCallback(() => {
+    const obj = buildOBJString(latestPathsRef.current);
+    triggerFileDownload(obj, `spiroverse-3d-${Date.now()}.obj`, 'text/plain');
+  }, []);
+
+  const handleShareLink = useCallback(() => {
+    const hash = encodeConfigToHash(config);
+    if (!hash || typeof window === 'undefined') return;
+    const shareUrl = `${window.location.origin}${window.location.pathname}${hash}`;
+    window.history.replaceState(null, '', hash);
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(shareUrl).catch(() => {});
+    }
+  }, [config]);
+
+  const handleSelectCameraPreset = useCallback((preset: CameraPreset) => {
+    setCameraPreset(preset);
+    setCameraPresetTrigger((prev) => prev + 1);
+  }, []);
+
+  const handleApplyPreset = useCallback((preset: StudioPreset) => {
+    setConfig((prev) => ({ ...prev, ...preset.patch }));
+    setRedrawTrigger((prev) => prev + 1);
+    setIsPlaying(true);
+    setCameraPreset(CameraPreset.Hero);
+    setCameraPresetTrigger((prev) => prev + 1);
+    if (typeof window !== 'undefined' && window.innerWidth <= 768) {
+      setSidebarOpen(false);
+    }
+  }, []);
+
   const handleOpenRecordingModal = useCallback(() => {
-      // If already recording, this acts as a stop button
-      if (isRecording) {
-          setIsRecording(false);
-      } else {
-          setIsRecordingModalOpen(true);
-      }
+    if (isRecording) {
+      setIsRecording(false);
+    } else {
+      setIsRecordingModalOpen(true);
+    }
   }, [isRecording]);
 
   const handleStartRecording = useCallback((format: string) => {
-      // 1. Set format
-      setConfig(prev => ({ ...prev, videoFormat: format }));
-      // 2. Enable recording flag
-      setIsRecording(true);
-      // 3. Reset/Launch animation (Triggers redraw and Canvas remount)
-      setRedrawTrigger(prev => prev + 1);
-      setIsPlaying(true);
-      // 4. Close modal
-      setIsRecordingModalOpen(false);
+    setConfig((prev) => ({ ...prev, videoFormat: format }));
+    setIsRecording(true);
+    setRedrawTrigger((prev) => prev + 1);
+    setIsPlaying(true);
+    setIsRecordingModalOpen(false);
   }, []);
+
+  // Keyboard shortcuts (Space: play/pause, R: restart, 1-4: camera presets)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePause();
+      } else if (e.key === 'r' || e.key === 'R') {
+        handlePlay();
+      } else if (e.key === '1') {
+        handleSelectCameraPreset(CameraPreset.Hero);
+      } else if (e.key === '2') {
+        handleSelectCameraPreset(CameraPreset.BackWall);
+      } else if (e.key === '3') {
+        handleSelectCameraPreset(CameraPreset.SideWall);
+      } else if (e.key === '4') {
+        handleSelectCameraPreset(CameraPreset.Floor);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [togglePause, handlePlay, handleSelectCameraPreset]);
 
   return {
     config,
@@ -106,9 +222,9 @@ export const useSpiroController = () => {
     setSidebarOpen,
     redrawTrigger,
     downloadTrigger,
+    isRecording,
     isPlaying,
     stop,
-    isRecording,
     isRecordingModalOpen,
     setIsRecordingModalOpen,
     handlePlay,
@@ -116,9 +232,17 @@ export const useSpiroController = () => {
     toggleProjection,
     toggleTrace,
     handleDownload,
+    handleExportSVG,
+    handleExportOBJ,
+    handleShareLink,
     handleOpenRecordingModal,
     handleStartRecording,
     fourierData,
-    setFourierData
+    setFourierData,
+    cameraPreset,
+    cameraPresetTrigger,
+    handleSelectCameraPreset,
+    handleApplyPreset,
+    handlePathsReady,
   };
 };

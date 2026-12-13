@@ -1,9 +1,7 @@
-
 import React from 'react';
 import { useSpiroController } from './hooks/useSpiroController';
 import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
-import { Share2, Info, RefreshCw, Undo, Download } from 'lucide-react';
 import { InstallPrompt } from './components/InstallPrompt';
 import { Toolbar } from './components/layout/Toolbar';
 import { SpiroCanvas } from './components/SpiroCanvas';
@@ -18,9 +16,9 @@ const App: React.FC = () => {
     setSidebarOpen,
     redrawTrigger,
     downloadTrigger,
+    isRecording,
     isPlaying,
     stop,
-    isRecording,
     isRecordingModalOpen,
     setIsRecordingModalOpen,
     handlePlay,
@@ -28,15 +26,22 @@ const App: React.FC = () => {
     toggleProjection,
     toggleTrace,
     handleDownload,
+    handleExportSVG,
+    handleExportOBJ,
+    handleShareLink,
     handleOpenRecordingModal,
     handleStartRecording,
     fourierData,
-    setFourierData
+    setFourierData,
+    cameraPreset,
+    cameraPresetTrigger,
+    handleSelectCameraPreset,
+    handleApplyPreset,
+    handlePathsReady,
   } = useSpiroController();
 
   return (
-    <div className="h-screen w-screen flex flex-col md:flex-row bg-slate-950 overflow-hidden font-sans">
-
+    <div className="h-screen w-screen flex flex-col md:flex-row bg-slate-950 overflow-hidden font-sans text-slate-100">
       <RecordingModal
         isOpen={isRecordingModalOpen}
         onClose={() => setIsRecordingModalOpen(false)}
@@ -58,30 +63,35 @@ const App: React.FC = () => {
         setConfig={setConfig}
         fourierData={fourierData}
         setFourierData={setFourierData}
+        onApplyPreset={handleApplyPreset}
       />
 
       <div className="flex-1 relative flex flex-col min-h-0 w-full transition-all duration-300">
-
         {/* Desktop Sidebar Toggle */}
         <button
+          type="button"
           onClick={() => setSidebarOpen(!isSidebarOpen)}
-          className="absolute top-4 left-4 z-20 p-2 bg-slate-800/80 backdrop-blur text-white rounded-lg shadow-lg border border-slate-700 hover:bg-slate-700 transition-all hidden md:flex items-center justify-center group"
-          title={isSidebarOpen ? "Close Sidebar" : "Open Sidebar"}
+          className="absolute top-3 left-3 z-20 p-2 bg-slate-900/80 backdrop-blur-md text-white rounded-lg shadow-lg border border-slate-700 hover:bg-slate-800 transition-all hidden md:flex items-center justify-center group"
+          title={isSidebarOpen ? 'Hide Controls' : 'Show Controls'}
         >
-          {isSidebarOpen ? <PanelLeftClose size={20} className="text-slate-400 group-hover:text-white" /> : <PanelLeftOpen size={20} />}
+          {isSidebarOpen ? (
+            <PanelLeftClose size={18} className="text-slate-400 group-hover:text-white" />
+          ) : (
+            <PanelLeftOpen size={18} />
+          )}
         </button>
 
         <Toolbar
           showProjection={config.showProjection}
           showTrace={config.showTrace}
-          isPlaying={isPlaying}
           isRecording={isRecording}
           onToggleProjection={toggleProjection}
           onToggleTrace={toggleTrace}
-          onTogglePause={togglePause}
-          onPlay={handlePlay}
-          onDownload={handleDownload}
+          onDownloadPNG={handleDownload}
+          onExportSVG={handleExportSVG}
+          onExportOBJ={handleExportOBJ}
           onToggleRecording={handleOpenRecordingModal}
+          onShareLink={handleShareLink}
         />
 
         <SpiroCanvas
@@ -91,10 +101,14 @@ const App: React.FC = () => {
           isRecording={isRecording}
           isPlaying={isPlaying}
           onStop={stop}
-          isSidebarOpen={isSidebarOpen}
-          onOpenSidebar={() => setSidebarOpen(true)}
+          onTogglePause={togglePause}
+          onRestart={handlePlay}
           fourierData={fourierData}
           setFourierData={setFourierData}
+          cameraPreset={cameraPreset}
+          cameraPresetTrigger={cameraPresetTrigger}
+          onSelectCameraPreset={handleSelectCameraPreset}
+          onPathsReady={handlePathsReady}
         />
       </div>
       <InstallPrompt />

@@ -1,97 +1,103 @@
 import React from 'react';
-import { Box, Eye, EyeOff, Ban, Waves, PenTool } from 'lucide-react';
-import { SpiroConfig, ZModulationType, Complex, RenderMode, GeneratorMode } from '../../types';
-import { ControlSlider, ZModulationGraph } from './ControlUI';
+import { SpiroConfig, ZModulationType, Complex } from '../../types';
+import { ControlSlider } from './ControlUI';
 
-export const WaveControls = ({ 
-    config, 
-    setConfig,
-    fourierData 
-}: { 
-    config: SpiroConfig, 
-    setConfig: (c: any) => void,
-    fourierData?: Complex[] 
+interface WaveControlsProps {
+  config: SpiroConfig;
+  setConfig: React.Dispatch<React.SetStateAction<SpiroConfig>>;
+  fourierData?: Complex[];
+}
+
+export const WaveControls: React.FC<WaveControlsProps> = ({
+  config,
+  setConfig,
+  fourierData = [],
 }) => {
-    
-    if (config.renderMode !== RenderMode.ThreeD || config.generatorMode === GeneratorMode.Fourier) return null;
+  const update = <K extends keyof SpiroConfig>(key: K, value: SpiroConfig[K]) => {
+    setConfig((prev) => ({ ...prev, [key]: value }));
+  };
 
-    const handleChange = (key: keyof SpiroConfig, value: any) => {
-        setConfig((prev: any) => ({ ...prev, [key]: value }));
-    };
-
-    const WaveWidget = ({ label, colorClass, type, freq, amp, onChangeType, onChangeFreq, onChangeAmp }: any) => (
-      <div className="bg-slate-900/50 rounded-lg p-2 border border-slate-800">
-          <div className={`text-[11px] font-bold mb-2 ${colorClass}`}>{label}</div>
-          <div className="flex gap-1 mb-2">
-            <button 
-                onClick={() => onChangeType(ZModulationType.None)}
-                className={`flex-1 py-1 rounded text-[10px] flex items-center justify-center gap-1 border transition-all ${type === ZModulationType.None ? 'bg-slate-700 border-slate-500 text-slate-200' : 'bg-slate-900 border-slate-800 text-slate-500'}`}
-            >
-               <Ban size={10} /> None
-            </button>
-            <button 
-                onClick={() => onChangeType(ZModulationType.Sine)}
-                className={`flex-1 py-1 rounded text-[10px] flex items-center justify-center gap-1 border transition-all ${type === ZModulationType.Sine ? 'bg-indigo-500/30 border-indigo-400 text-indigo-200' : 'bg-slate-900 border-slate-800 text-slate-500'}`}
-            >
-               <Waves size={10} /> Sine
-            </button>
-            <button 
-                onClick={() => onChangeType(ZModulationType.Fourier)}
-                className={`flex-1 py-1 rounded text-[10px] flex items-center justify-center gap-1 border transition-all ${type === ZModulationType.Fourier ? 'bg-pink-500/30 border-pink-400 text-pink-200' : 'bg-slate-900 border-slate-800 text-slate-500'}`}
-            >
-               <PenTool size={10} /> Path
-            </button>
+  return (
+    <div className="space-y-4">
+      {/* Back Wall Wave (Indigo) */}
+      <div className="bg-slate-800/50 border border-indigo-500/30 rounded-xl p-3 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-xs font-semibold text-indigo-200">
+            <span className="w-2.5 h-2.5 rounded-full bg-indigo-400" />
+            Back Wall Wave (Height)
+          </div>
+          <select
+            value={config.zModulationType}
+            onChange={(e) => update('zModulationType', e.target.value as ZModulationType)}
+            className="bg-slate-900 border border-slate-700 rounded-md px-2 py-1 text-xs text-white outline-none focus:ring-1 focus:ring-indigo-400"
+          >
+            <option value={ZModulationType.None}>Off</option>
+            <option value={ZModulationType.Sine}>Sine Wave</option>
+            {fourierData.length > 0 && <option value={ZModulationType.Fourier}>Fourier</option>}
+          </select>
         </div>
-        
-        <ZModulationGraph amplitude={amp} frequency={freq} type={type} fourierData={fourierData} />
-        
-        {type !== ZModulationType.None && (
-            <div className="space-y-2">
-                 <ControlSlider label="Amplitude" value={amp} min={0} max={250} onChange={onChangeAmp} compact />
-                 <ControlSlider label="Frequency" value={freq} min={0} max={30} onChange={onChangeFreq} compact />
-            </div>
+
+        {config.zModulationType !== ZModulationType.None && (
+          <div className="space-y-2.5 pt-1">
+            <ControlSlider
+              label="Wave Height"
+              value={config.zAmplitude}
+              min={0}
+              max={120}
+              step={1}
+              onChange={(v: number) => update('zAmplitude', v)}
+            />
+            <ControlSlider
+              label="Wave Cycles"
+              value={config.zFrequency}
+              min={1}
+              max={12}
+              step={0.5}
+              onChange={(v: number) => update('zFrequency', v)}
+            />
+          </div>
         )}
       </div>
-    );
 
-    return (
-        <div className="border-2 border-dashed border-indigo-500/30 bg-indigo-500/5 rounded-xl p-3 space-y-3 animate-in fade-in slide-in-from-left-4 duration-300">
-            <div className="flex items-center justify-between border-b border-indigo-500/20 pb-2">
-                <div className="flex items-center gap-2 text-indigo-400 font-semibold">
-                    <Box size={16} /> 3D Modulation
-                </div>
-                <button 
-                    onClick={() => handleChange('showProjection', !config.showProjection)}
-                    className={`text-[10px] px-2 py-1 rounded flex items-center gap-1 border transition-colors ${config.showProjection ? 'bg-blue-600/20 border-blue-500 text-blue-200' : 'bg-slate-900 border-slate-600 text-slate-400'}`}
-                    title="Toggle 2D Ground Projection"
-                >
-                    {config.showProjection ? <Eye size={12} /> : <EyeOff size={12} />} Projection
-                </button>
-            </div>
-            
-            <WaveWidget 
-                label="Wave A (Back Wall)"
-                colorClass="text-indigo-300"
-                type={config.zModulationType}
-                freq={config.zFrequency}
-                amp={config.zAmplitude}
-                onChangeType={(v: any) => handleChange('zModulationType', v)}
-                onChangeFreq={(v: any) => handleChange('zFrequency', v)}
-                onChangeAmp={(v: any) => handleChange('zAmplitude', v)}
-            />
-
-            <div className="flex items-center justify-center text-slate-600 text-xs font-bold">+</div>
-
-            <WaveWidget 
-                label="Wave B (Side Wall)"
-                colorClass="text-emerald-300"
-                type={config.zModulationType2}
-                freq={config.zFrequency2}
-                amp={config.zAmplitude2}
-                onChangeType={(v: any) => handleChange('zModulationType2', v)}
-                onChangeFreq={(v: any) => handleChange('zFrequency2', v)}
-                onChangeAmp={(v: any) => handleChange('zAmplitude2', v)}
-            />
+      {/* Side Wall Wave (Emerald) */}
+      <div className="bg-slate-800/50 border border-emerald-500/30 rounded-xl p-3 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-200">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+            Side Wall Wave (Depth)
+          </div>
+          <select
+            value={config.zModulationType2}
+            onChange={(e) => update('zModulationType2', e.target.value as ZModulationType)}
+            className="bg-slate-900 border border-slate-700 rounded-md px-2 py-1 text-xs text-white outline-none focus:ring-1 focus:ring-emerald-400"
+          >
+            <option value={ZModulationType.None}>Off</option>
+            <option value={ZModulationType.Sine}>Sine Wave</option>
+            {fourierData.length > 0 && <option value={ZModulationType.Fourier}>Fourier</option>}
+          </select>
         </div>
-    );
+
+        {config.zModulationType2 !== ZModulationType.None && (
+          <div className="space-y-2.5 pt-1">
+            <ControlSlider
+              label="Wave Depth"
+              value={config.zAmplitude2}
+              min={0}
+              max={120}
+              step={1}
+              onChange={(v: number) => update('zAmplitude2', v)}
+            />
+            <ControlSlider
+              label="Wave Cycles"
+              value={config.zFrequency2}
+              min={1}
+              max={12}
+              step={0.5}
+              onChange={(v: number) => update('zFrequency2', v)}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
 };

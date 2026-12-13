@@ -63,7 +63,8 @@ export const generatePath = (type: ShapeType, radius: number, resolution: number
   return path;
 };
 
-export const getPointAt = (path: PathPoint[], d: number) => {
+export const getPointAt = (path: PathPoint[], d: number): { x: number; y: number; angle: number } => {
+    if (path.length === 0) return { x: 0, y: 0, angle: 0 };
     const totalLength = path[path.length - 1].dist || 1;
     const modD = ((d % totalLength) + totalLength) % totalLength;
     
@@ -87,5 +88,5 @@ export const getPointAt = (path: PathPoint[], d: number) => {
             return { x, y, angle };
         }
     }
-    return path[0];
+    return { x: path[0].x, y: path[0].y, angle: path[0].angle ?? 0 };
 };

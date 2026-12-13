@@ -1,216 +1,351 @@
-
 import { useRef, useEffect } from 'react';
 import * as THREE from 'three';
-import { SpiroConfig, GeneratorMode, MechanicsRefs } from '../types';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import {
+  SpiroConfig,
+  MechanicsRefs,
+  Complex,
+  TubeRange,
+  ProjectionRange,
+  CameraPreset,
+} from '../types';
 import { PathPoint } from '../utils/geometry';
-import { updateCamera } from '../utils/cameraControl';
-import { updateMechanics, updateTraceDrawRange, updateProjectionDrawRange } from '../utils/three/animationHelper';
+import {
+  CameraPose,
+  getCameraPresetPose,
+  stepAutoOrbit,
+  stepCameraTransition,
+} from '../utils/cameraControl';
+import {
+  updateMechanics,
+  updateTraceDrawRange,
+  updateProjectionDrawRange,
+} from '../utils/three/animationHelper';
 
 interface UseThreeAnimationProps {
-    scene: THREE.Scene;
-    camera: THREE.PerspectiveCamera;
-    renderer: THREE.WebGLRenderer;
-    controls: any;
-    config: SpiroConfig;
-    isPlaying: boolean;
-    positions: number[];
-    mechanics: MechanicsRefs;
-    line: THREE.Mesh | null;
-    geo2D: THREE.BufferGeometry | null;
-    sideShadowLine: THREE.LineSegments | null;
-    backShadowLine: THREE.LineSegments | null;
-    ranges: any[];
-    projectionRanges: any[];
-    floorY: number;
-    wallOffset: number;
-    globalRadius: number;
-    fourierData: any[];
-    calculatedStatorLength: number;
-    statorPath: PathPoint[];
-    rotorPath: PathPoint[];
-    onProgress?: (val: number) => void;
-    onStop?: () => void;
-    bounds: { minX: number, maxX: number };
-    redrawTrigger: number;
+  scene: THREE.Scene | null;
+  camera: THREE.PerspectiveCamera | null;
+  renderer: THREE.WebGLRenderer | null;
+  composer: EffectComposer | null;
+  controls: OrbitControls | null;
+  config: SpiroConfig;
+  isPlaying: boolean;
+  positions: number[];
+  mechanics: MechanicsRefs | null;
+  line: THREE.Mesh | null;
+  geo2D: THREE.BufferGeometry | null;
+  sideShadowLine: THREE.LineSegments | null;
+  backShadowLine: THREE.LineSegments | null;
+  ranges: TubeRange[];
+  projectionRanges: ProjectionRange[];
+  floorY: number;
+  wallOffset: number;
+  globalRadius: number;
+  fourierData: Complex[];
+  dualBackFourier?: Complex[];
+  dualFloorFourier?: Complex[];
+  fourierMaxAngle?: number;
+  pointAngles?: number[];
+  calculatedStatorLength: number;
+  statorPath: PathPoint[];
+  rotorPath: PathPoint[];
+  onProgress?: (val: number) => void;
+  onStop?: () => void;
+  redrawTrigger: number;
+  scrubProgress: number | null;
+  cameraPreset: CameraPreset;
+  cameraPresetTrigger: number;
 }
 
 export const useThreeAnimation = ({
-    scene, camera, renderer, controls, config, isPlaying, positions, mechanics, line,
-    geo2D, sideShadowLine, backShadowLine, ranges, projectionRanges, floorY, wallOffset, globalRadius,
-    fourierData, calculatedStatorLength, statorPath, rotorPath, onProgress, onStop, bounds, redrawTrigger
+  scene,
+  camera,
+  renderer,
+  composer,
+  controls,
+  config,
+  isPlaying,
+  positions,
+  mechanics,
+  line,
+  geo2D,
+  sideShadowLine,
+  backShadowLine,
+  ranges,
+  projectionRanges,
+  floorY,
+  wallOffset,
+  globalRadius,
+  fourierData,
+  dualBackFourier = [],
+  dualFloorFourier = [],
+  fourierMaxAngle = Math.PI * 2,
+  pointAngles = [],
+  calculatedStatorLength,
+  statorPath,
+  rotorPath,
+  onProgress,
+  onStop,
+  redrawTrigger,
+  scrubProgress,
+  cameraPreset,
+  cameraPresetTrigger,
 }: UseThreeAnimationProps) => {
+  const drawingProgress = useRef(0);
+  const animationFrameId = useRef(0);
+  const lastProgressReportRef = useRef(-1);
+  const wasCompleteRef = useRef(false);
+  const lastRedrawTriggerRef = useRef(redrawTrigger);
+  const cameraTargetPoseRef = useRef<CameraPose | null>(null);
+  const userInteractingRef = useRef(false);
+  const hasAutoPositionedRef = useRef(false);
+  const orbitTimeRef = useRef(0);
 
-    const mechanismProgress = useRef(0);
-    const drawingProgress = useRef(0);
-    const animationFrameId = useRef(0);
-    const travelTimeRef = useRef(0);
-    const phaseRef = useRef(0);
-    const transitionSnapshotRef = useRef<any>(null);
-    const lastProgressReportRef = useRef(-1);
-    
-    // Track if animation finished to allow live parameter updates without reset
-    const wasCompleteRef = useRef(false);
-    const lastRedrawTriggerRef = useRef(redrawTrigger);
-    
-    // Reset/Update State on Data Change
-    useEffect(() => {
-        const totalPoints = positions.length / 3;
+  // Stop automated camera transition/orbit immediately when user drags
+  useEffect(() => {
+    if (!controls) return;
+    const onStart = () => {
+      userInteractingRef.current = true;
+      cameraTargetPoseRef.current = null;
+    };
+    const onEnd = () => {
+      userInteractingRef.current = false;
+    };
+    controls.addEventListener('start', onStart);
+    controls.addEventListener('end', onEnd);
+    return () => {
+      controls.removeEventListener('start', onStart);
+      controls.removeEventListener('end', onEnd);
+    };
+  }, [controls]);
 
-        // If redrawTrigger changed, it's a hard Restart -> Reset everything
-        if (redrawTrigger !== lastRedrawTriggerRef.current) {
-            lastRedrawTriggerRef.current = redrawTrigger;
-            mechanismProgress.current = 0;
-            drawingProgress.current = 0;
-            travelTimeRef.current = 0;
-            phaseRef.current = 0;
-            transitionSnapshotRef.current = null;
-            wasCompleteRef.current = false;
-        } else {
-            // It's a Config Change (Soft Update)
-            if (wasCompleteRef.current) {
-                // If it was complete, force completion on new data to show full shape immediately
-                drawingProgress.current = totalPoints + 1;
-                // Reset mechanism to 0 or any valid point (hidden anyway)
-                mechanismProgress.current = 0;
-            } else {
-                // Not complete? Reset to start (or we could try to scale progress)
-                mechanismProgress.current = 0;
-                drawingProgress.current = 0;
-                travelTimeRef.current = 0;
-                phaseRef.current = 0;
-                transitionSnapshotRef.current = null;
+  // Trigger smooth camera preset glide when user clicks a view pill or on first mount
+  useEffect(() => {
+    if (!camera || !controls) return;
+    const vFOV = (45 * Math.PI) / 180;
+    const aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
+    const distToFitGlobal =
+      (globalRadius * 1.45) / (Math.min(aspect, 1.1) * Math.tan(vFOV / 2));
+
+    if (!hasAutoPositionedRef.current) {
+      const pose = getCameraPresetPose(cameraPreset, distToFitGlobal, floorY);
+      camera.position.copy(pose.position);
+      controls.target.copy(pose.target);
+      controls.update();
+      hasAutoPositionedRef.current = true;
+    } else if (cameraPresetTrigger > 0) {
+      cameraTargetPoseRef.current = getCameraPresetPose(
+        cameraPreset,
+        distToFitGlobal,
+        floorY
+      );
+    }
+  }, [camera, controls, cameraPreset, cameraPresetTrigger, globalRadius, floorY]);
+
+  // Reset or soft-update progress when geometry changes
+  useEffect(() => {
+    const totalPoints = positions.length / 3;
+    if (redrawTrigger !== lastRedrawTriggerRef.current) {
+      lastRedrawTriggerRef.current = redrawTrigger;
+      drawingProgress.current = 0;
+      wasCompleteRef.current = false;
+      orbitTimeRef.current = 0;
+    } else if (wasCompleteRef.current && totalPoints > 0) {
+      drawingProgress.current = totalPoints - 1;
+    } else {
+      drawingProgress.current = 0;
+    }
+  }, [positions, redrawTrigger]);
+
+  // Apply external timeline scrub immediately
+  useEffect(() => {
+    if (scrubProgress !== null) {
+      const totalPoints = Math.max(1, positions.length / 3);
+      drawingProgress.current = (scrubProgress / 100) * (totalPoints - 1);
+      wasCompleteRef.current = scrubProgress >= 99.9;
+    }
+  }, [scrubProgress, positions.length]);
+
+  useEffect(() => {
+    if (!scene || !camera || !renderer || !controls || !mechanics) return;
+
+    const totalPoints = Math.floor(positions.length / 3);
+    const dynamicSpeed = Math.max(1, totalPoints / 420) * config.drawSpeed * 0.25;
+
+    const getInterpolatedPos = (idx: number): THREE.Vector3 => {
+      if (totalPoints === 0) return new THREE.Vector3();
+      const clamped = Math.max(0, Math.min(totalPoints - 1, idx));
+      const i = Math.floor(clamped);
+      const next = Math.min(totalPoints - 1, i + 1);
+      const t = clamped - i;
+      const i1 = i * 3;
+      const i2 = next * 3;
+      return new THREE.Vector3(
+        positions[i1] + (positions[i2] - positions[i1]) * t,
+        positions[i1 + 1] + (positions[i2 + 1] - positions[i1 + 1]) * t,
+        positions[i1 + 2] + (positions[i2 + 2] - positions[i1 + 2]) * t
+      );
+    };
+
+    const clock = new THREE.Clock();
+
+    const animate = () => {
+      animationFrameId.current = requestAnimationFrame(animate);
+      const delta = Math.min(clock.getDelta(), 0.1);
+
+      if (totalPoints > 1) {
+        if (isPlaying && scrubProgress === null) {
+          if (drawingProgress.current < totalPoints - 1) {
+            drawingProgress.current = Math.min(
+              totalPoints - 1,
+              drawingProgress.current + dynamicSpeed * (delta * 60)
+            );
+            if (drawingProgress.current >= totalPoints - 1) {
+              wasCompleteRef.current = true;
             }
+          } else {
+            wasCompleteRef.current = true;
+          }
         }
-    }, [positions, redrawTrigger]);
 
-    useEffect(() => {
-        // Critical Guard
-        if (!scene || !camera || !renderer || !mechanics) return;
+        const progress = drawingProgress.current;
+        const progressRatio = progress / Math.max(1, totalPoints - 1);
+        const currentPenPos = getInterpolatedPos(progress);
 
-        const totalPoints = positions.length / 3;
-        const dynamicSpeed = Math.max(1, Math.floor(totalPoints / 600)) * config.drawSpeed;
-        const baseSpeed = dynamicSpeed * 0.2; 
-        const isTextMode = config.generatorMode === GeneratorMode.Text;
-        
-        const smoothedCamPos = new THREE.Vector3().copy(camera.position);
-        
-        const vFOV = 45 * Math.PI / 180;
-        const aspect = window.innerWidth / window.innerHeight;
-        const distToFitGlobal = (globalRadius * 1.2) / (Math.min(aspect, 1) * Math.tan(vFOV / 2));
-        const actionRadius = isTextMode ? Math.max(80, globalRadius * 0.4) : globalRadius * 0.9;
-        const distToFitAction = (actionRadius * 1.2) / (Math.min(aspect, 1) * Math.tan(vFOV / 2));
+        // Update 3D tube visibility & draw range
+        if (line) {
+          line.visible = config.showTrace;
+          updateTraceDrawRange(line, ranges, progress, mechanics);
+        }
 
-        const getInterpolatedPos = (idx: number) => {
-            if (totalPoints === 0) return new THREE.Vector3();
-            const safeIdx = idx % totalPoints; 
-            const i = Math.floor(safeIdx);
-            const t = safeIdx - i;
-            const i1 = i * 3; const i2 = ((i + 1) % totalPoints) * 3; 
-            const p1 = new THREE.Vector3(positions[i1], positions[i1+1], positions[i1+2]);
-            const p2 = new THREE.Vector3(positions[i2], positions[i2+1], positions[i2+2]);
-            return new THREE.Vector3().lerpVectors(p1, p2, t);
-        };
+        // Update Floor, Side Wall, and Back Wall shadow projections
+        updateProjectionDrawRange(
+          [geo2D ?? undefined, sideShadowLine?.geometry, backShadowLine?.geometry],
+          projectionRanges,
+          progress
+        );
 
-        const clock = new THREE.Clock();
-        let animationTime = 0;
+        // Update mechanical pen, dots, laser projectors, and epicycles/waves
+        const normalizedT = progressRatio * Math.PI * 2;
+        let activeEpicycleAngle = progressRatio * fourierMaxAngle;
+        if (pointAngles.length > 0) {
+          const clampedIdx = Math.max(0, Math.min(pointAngles.length - 1, progress));
+          const i0 = Math.floor(clampedIdx);
+          const i1 = Math.min(pointAngles.length - 1, i0 + 1);
+          const frac = clampedIdx - i0;
+          activeEpicycleAngle = pointAngles[i0] + (pointAngles[i1] - pointAngles[i0]) * frac;
+        }
+        updateMechanics(
+          mechanics,
+          config,
+          currentPenPos,
+          floorY,
+          wallOffset,
+          normalizedT,
+          fourierData,
+          statorPath,
+          rotorPath,
+          calculatedStatorLength,
+          progressRatio,
+          dualBackFourier,
+          dualFloorFourier,
+          activeEpicycleAngle
+        );
 
-        const animate = () => {
-             animationFrameId.current = requestAnimationFrame(animate);
-             const delta = clock.getDelta();
-             
-             if (totalPoints === 0) { renderer.render(scene, camera); return; }
+        // Hide pen tip, lasers, and epicycles/gears once finished so the final artwork & shadows shine cleanly
+        const isDone = progress >= totalPoints - 1 && scrubProgress === null;
+        if (mechanics.penGroup) mechanics.penGroup.visible = !isDone;
+        if (mechanics.xProjector) mechanics.xProjector.visible = config.showProjection && !isDone;
+        if (mechanics.zProjector) mechanics.zProjector.visible = config.showProjection && !isDone;
+        if (mechanics.heightLine) mechanics.heightLine.visible = config.showProjection && !isDone;
+        if (mechanics.connectorLine) mechanics.connectorLine.visible = config.showProjection && !isDone;
+        if (mechanics.backDot) mechanics.backDot.visible = config.showProjection && !isDone;
+        if (mechanics.sideDot) mechanics.sideDot.visible = config.showProjection && !isDone;
+        if (mechanics.floorDot) mechanics.floorDot.visible = config.showProjection && !isDone;
+        if (mechanics.backEpicyclesGroup) mechanics.backEpicyclesGroup.visible = config.showProjection && !isDone;
+        if (mechanics.floorEpicyclesGroup) mechanics.floorEpicyclesGroup.visible = config.showProjection && !isDone;
+        if (mechanics.backWallGroup && isDone) mechanics.backWallGroup.visible = false;
+        if (mechanics.sideWallGroup && isDone) mechanics.sideWallGroup.visible = false;
+        if (mechanics.statorLine) mechanics.statorLine.visible = !isDone;
+        if (mechanics.rotorLine) mechanics.rotorLine.visible = !isDone;
+        if (mechanics.armLine) mechanics.armLine.visible = !isDone;
 
-             if (isPlaying) {
-                 animationTime += delta;
-                 
-                 // Continue looping mechanism even after drawing is done
-                 mechanismProgress.current = (mechanismProgress.current + baseSpeed) % totalPoints;
-                 
-                 // Clamp drawing to max
-                 drawingProgress.current = Math.min(drawingProgress.current + baseSpeed, totalPoints);
-             }
-             
-             const isComplete = drawingProgress.current >= totalPoints;
-             wasCompleteRef.current = isComplete; // Update completion status for next re-render
+        // Report progress throttled
+        const pct = Math.round(progressRatio * 100);
+        if (onProgress && pct !== lastProgressReportRef.current) {
+          lastProgressReportRef.current = pct;
+          onProgress(pct);
+        }
 
-             if (onProgress) {
-                const pct = totalPoints > 0 ? (Math.min(drawingProgress.current, totalPoints) / totalPoints) * 100 : 0;
-                const intPct = Math.floor(pct);
-                if (intPct !== lastProgressReportRef.current) {
-                    lastProgressReportRef.current = intPct;
-                    onProgress(Math.min(100, Math.max(0, intPct)));
-                }
-             }
-             
-             // UPDATE MECHANICS VISIBILITY
-             // Hide mechanics and pen when complete for clean view
-             if (mechanics.mechanicsGroup) {
-                 mechanics.mechanicsGroup.visible = config.showProjection && !isComplete;
-             }
-             if (mechanics.penGroup) {
-                 mechanics.penGroup.visible = !isComplete;
-             }
+        // Camera preset glide or cinematic 3-plane auto-orbit finale (Hero -> Back Wall -> Floor -> Side Wall)
+        if (cameraTargetPoseRef.current) {
+          const settled = stepCameraTransition({
+            camera,
+            controls,
+            targetPose: cameraTargetPoseRef.current,
+            delta,
+          });
+          if (settled) cameraTargetPoseRef.current = null;
+        } else if (
+          isDone &&
+          config.autoOrbitOnFinish &&
+          isPlaying &&
+          !userInteractingRef.current
+        ) {
+          orbitTimeRef.current += delta;
+          const vFOV = (45 * Math.PI) / 180;
+          const aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
+          const distToFitGlobal =
+            (globalRadius * 1.45) / (Math.min(aspect, 1.1) * Math.tan(vFOV / 2));
+          stepAutoOrbit(camera, controls, orbitTimeRef.current, distToFitGlobal, floorY, delta);
+        } else {
+          controls.update();
+        }
+      } else {
+        controls.update();
+      }
 
-             if (line) line.visible = config.showTrace;
-             
-             const effectiveIndex = mechanismProgress.current;
-             const currentPenPos = getInterpolatedPos(effectiveIndex);
+      if (config.bloomEnabled && composer) {
+        composer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
+    };
 
-             // UPDATE TRACE GEOMETRY
-             if (config.showTrace && line) {
-                 updateTraceDrawRange(line, ranges, drawingProgress.current, mechanics, currentPenPos);
-             } else {
-                 if (mechanics.tipLine) mechanics.tipLine.visible = false;
-             }
+    animate();
 
-             // UPDATE SHADOW PROJECTIONS
-             if (projectionRanges && projectionRanges.length > 0) {
-                 updateProjectionDrawRange(
-                    [geo2D, sideShadowLine?.geometry, backShadowLine?.geometry], 
-                    projectionRanges, 
-                    drawingProgress.current
-                 );
-             } else {
-                 // Fallback if no ranges calculated
-                 const progressRatio = totalPoints > 1 ? Math.min(1, drawingProgress.current / (totalPoints - 1)) : 0;
-                 const segmentDrawCount = Math.floor(progressRatio * (geo2D?.attributes.position.count || 0));
-                 if (geo2D) geo2D.setDrawRange(0, segmentDrawCount);
-                 if (sideShadowLine) sideShadowLine.geometry.setDrawRange(0, segmentDrawCount);
-                 if (backShadowLine) backShadowLine.geometry.setDrawRange(0, segmentDrawCount);
-             }
-
-             // UPDATE MECHANICS POSITIONS
-             // Correctly scale time t based on mode
-             const progress = effectiveIndex / totalPoints;
-             const t = config.generatorMode === GeneratorMode.Spirograph
-                 ? progress * config.rotations * Math.PI * 2
-                 : progress * Math.PI * 2;
-             
-             updateMechanics(
-                 mechanics, config, currentPenPos, floorY, wallOffset, 
-                 t, fourierData, statorPath, rotorPath, calculatedStatorLength
-             );
-
-             // Look-ahead for pen group orientation
-             if (mechanics.penGroup) {
-                 const nextPenPos = getInterpolatedPos(effectiveIndex + 1);
-                 if (nextPenPos.distanceToSquared(currentPenPos) > 0.001) {
-                     mechanics.penGroup.lookAt(nextPenPos);
-                 }
-             }
-
-             // Camera Control
-             updateCamera({
-                camera, controls, smoothedCamPos, isTextMode, isPlaying, drawingProgress: drawingProgress.current, totalPoints,
-                delta, travelTimeRef, phaseRef, transitionSnapshotRef, bounds, distToFitGlobal, distToFitAction, currentPenPos, animationTime
-             });
-
-             controls.update();
-             renderer.render(scene, camera);
-        };
-
-        animate();
-        return () => cancelAnimationFrame(animationFrameId.current);
-
-    }, [positions, isPlaying, config, scene, camera, renderer, mechanics, line, geo2D, sideShadowLine, backShadowLine]);
+    return () => {
+      cancelAnimationFrame(animationFrameId.current);
+    };
+  }, [
+    scene,
+    camera,
+    renderer,
+    composer,
+    controls,
+    config,
+    isPlaying,
+    positions,
+    mechanics,
+    line,
+    geo2D,
+    sideShadowLine,
+    backShadowLine,
+    ranges,
+    projectionRanges,
+    floorY,
+    wallOffset,
+    fourierData,
+    dualBackFourier,
+    dualFloorFourier,
+    fourierMaxAngle,
+    pointAngles,
+    calculatedStatorLength,
+    statorPath,
+    rotorPath,
+    onProgress,
+    onStop,
+    scrubProgress,
+  ]);
 };
