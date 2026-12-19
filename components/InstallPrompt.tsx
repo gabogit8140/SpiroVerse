@@ -58,7 +58,7 @@ export function InstallPrompt() {
     if (!isVisible) return null;
 
     return (
-        <div className="fixed bottom-4 left-4 right-4 md:left-auto md:right-4 z-50 bg-slate-800 border border-slate-700 p-4 rounded-lg shadow-xl flex flex-col gap-4 animate-in slide-in-from-bottom-2 max-w-sm">
+        <div className="fixed bottom-20 left-3 right-3 md:bottom-4 md:left-auto md:right-4 z-50 bg-slate-800 border border-slate-700 p-4 rounded-xl shadow-xl flex flex-col gap-3 max-w-sm">
             <div className="flex items-center gap-3">
                 <div className="p-2 bg-blue-600 rounded-lg shrink-0">
                     <Download className="w-6 h-6 text-white" />

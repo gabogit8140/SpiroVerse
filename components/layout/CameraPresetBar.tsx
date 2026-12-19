@@ -24,7 +24,7 @@ export const CameraPresetBar: React.FC<CameraPresetBarProps> = ({
   onSelectPreset,
 }) => {
   return (
-    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 bg-slate-900/85 backdrop-blur-md border border-slate-700/80 rounded-full px-2 py-1.5 shadow-xl max-w-[95vw] overflow-x-auto">
+    <div className="absolute bottom-2.5 sm:bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1 bg-slate-900/85 backdrop-blur-md border border-slate-700/80 rounded-full px-1.5 sm:px-2 py-1 sm:py-1.5 shadow-xl max-w-[calc(100%-1rem)] overflow-x-auto">
       <span className="hidden sm:flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 pl-2 pr-1">
         <Compass size={12} className="text-slate-400" /> View
       </span>

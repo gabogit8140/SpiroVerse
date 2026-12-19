@@ -35,11 +35,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       <aside
         className={`
-          fixed inset-y-0 left-0 z-40 bg-slate-900 border-r border-slate-800
+          fixed inset-y-0 left-0 z-40 h-dvh bg-slate-900 border-r border-slate-800
           transition-all duration-300 ease-in-out
-          md:relative overflow-hidden
+          md:relative md:h-auto overflow-hidden
           ${isOpen ? 'translate-x-0 w-[88vw] max-w-sm md:w-96' : '-translate-x-full w-[88vw] max-w-sm md:w-0 md:translate-x-0'}
           flex flex-col flex-shrink-0 shadow-2xl md:shadow-none
+          pt-[env(safe-area-inset-top)]
         `}
       >
         <div className="px-4 py-3.5 flex items-center justify-between border-b border-slate-800 shrink-0">
@@ -74,7 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
         </div>
 
-        <div className="md:hidden p-3 border-t border-slate-800 bg-slate-900 shrink-0">
+        <div className="md:hidden p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-800 bg-slate-900 shrink-0">
           <button
             type="button"
             onClick={() => setIsOpen(false)}

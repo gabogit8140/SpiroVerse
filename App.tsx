@@ -6,7 +6,7 @@ import { InstallPrompt } from './components/InstallPrompt';
 import { Toolbar } from './components/layout/Toolbar';
 import { SpiroCanvas } from './components/SpiroCanvas';
 import { RecordingModal } from './components/modals/RecordingModal';
-import { PanelLeftOpen, PanelLeftClose } from 'lucide-react';
+import { PanelLeftOpen, PanelLeftClose, SlidersHorizontal } from 'lucide-react';
 
 const App: React.FC = () => {
   const {
@@ -41,7 +41,7 @@ const App: React.FC = () => {
   } = useSpiroController();
 
   return (
-    <div className="h-screen w-screen flex flex-col md:flex-row bg-slate-950 overflow-hidden font-sans text-slate-100">
+    <div className="fixed inset-0 h-dvh w-full flex flex-col md:flex-row bg-slate-950 overflow-hidden font-sans text-slate-100">
       <RecordingModal
         isOpen={isRecordingModalOpen}
         onClose={() => setIsRecordingModalOpen(false)}
@@ -66,33 +66,56 @@ const App: React.FC = () => {
         onApplyPreset={handleApplyPreset}
       />
 
-      <div className="flex-1 relative flex flex-col min-h-0 w-full transition-all duration-300">
-        {/* Desktop Sidebar Toggle */}
-        <button
-          type="button"
-          onClick={() => setSidebarOpen(!isSidebarOpen)}
-          className="absolute top-3 left-3 z-20 p-2 bg-slate-900/80 backdrop-blur-md text-white rounded-lg shadow-lg border border-slate-700 hover:bg-slate-800 transition-all hidden md:flex items-center justify-center group"
-          title={isSidebarOpen ? 'Hide Controls' : 'Show Controls'}
-        >
-          {isSidebarOpen ? (
-            <PanelLeftClose size={18} className="text-slate-400 group-hover:text-white" />
-          ) : (
-            <PanelLeftOpen size={18} />
-          )}
-        </button>
+      <div className="flex-1 relative flex flex-col min-h-0 min-w-0 w-full transition-all duration-300">
+        {/* Top Overlay Bar: Setup button (left) + Quick Toolbar (right), never overlapping on phones */}
+        <div className="pointer-events-none absolute top-2.5 left-2.5 right-2.5 z-20 flex items-center justify-between gap-2">
+          <div className="pointer-events-auto flex items-center">
+            {/* Always-visible Setup button on mobile/landscape when sidebar is closed */}
+            {!isSidebarOpen && (
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="md:hidden backdrop-blur-md px-3 py-2 rounded-full bg-indigo-600/90 hover:bg-indigo-500 active:scale-95 text-white border border-indigo-400/70 shadow-lg flex items-center gap-1.5 text-xs font-semibold transition-all"
+                title="Open Setup Menu"
+                aria-label="Open Setup Menu"
+              >
+                <SlidersHorizontal size={15} />
+                <span>Setup</span>
+              </button>
+            )}
 
-        <Toolbar
-          showProjection={config.showProjection}
-          showTrace={config.showTrace}
-          isRecording={isRecording}
-          onToggleProjection={toggleProjection}
-          onToggleTrace={toggleTrace}
-          onDownloadPNG={handleDownload}
-          onExportSVG={handleExportSVG}
-          onExportOBJ={handleExportOBJ}
-          onToggleRecording={handleOpenRecordingModal}
-          onShareLink={handleShareLink}
-        />
+            {/* Desktop Sidebar Toggle */}
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(!isSidebarOpen)}
+              className="p-2 bg-slate-900/80 backdrop-blur-md text-white rounded-lg shadow-lg border border-slate-700 hover:bg-slate-800 transition-all hidden md:flex items-center gap-1.5 text-xs font-semibold group"
+              title={isSidebarOpen ? 'Hide Controls' : 'Show Controls'}
+              aria-label={isSidebarOpen ? 'Hide Controls' : 'Show Controls'}
+            >
+              {isSidebarOpen ? (
+                <PanelLeftClose size={18} className="text-slate-400 group-hover:text-white" />
+              ) : (
+                <>
+                  <PanelLeftOpen size={18} />
+                  <span>Setup</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <Toolbar
+            showProjection={config.showProjection}
+            showTrace={config.showTrace}
+            isRecording={isRecording}
+            onToggleProjection={toggleProjection}
+            onToggleTrace={toggleTrace}
+            onDownloadPNG={handleDownload}
+            onExportSVG={handleExportSVG}
+            onExportOBJ={handleExportOBJ}
+            onToggleRecording={handleOpenRecordingModal}
+            onShareLink={handleShareLink}
+          />
+        </div>
 
         <SpiroCanvas
           config={config}

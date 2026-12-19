@@ -61,11 +61,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   };
 
   return (
-    <div className="absolute top-3 right-3 z-20 flex items-center gap-2">
+    <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
       <button
         type="button"
         onClick={onToggleTrace}
-        className={`backdrop-blur-md px-3 py-2 rounded-full border shadow-lg transition-all flex items-center gap-1.5 text-xs font-semibold ${
+        className={`backdrop-blur-md px-2.5 sm:px-3 py-2 rounded-full border shadow-lg transition-all flex items-center gap-1.5 text-xs font-semibold ${
           showTrace
             ? 'bg-pink-600/85 text-white border-pink-400/70'
             : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:text-white'
@@ -79,7 +79,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       <button
         type="button"
         onClick={onToggleProjection}
-        className={`backdrop-blur-md px-3 py-2 rounded-full border shadow-lg transition-all flex items-center gap-1.5 text-xs font-semibold ${
+        className={`backdrop-blur-md px-2.5 sm:px-3 py-2 rounded-full border shadow-lg transition-all flex items-center gap-1.5 text-xs font-semibold ${
           showProjection
             ? 'bg-indigo-600/85 text-white border-indigo-400/70'
             : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:text-white'
@@ -93,7 +93,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
       <button
         type="button"
         onClick={handleShare}
-        className="backdrop-blur-md px-3 py-2 rounded-full border bg-slate-900/80 hover:bg-slate-800 text-slate-200 border-slate-700 shadow-lg transition-all flex items-center gap-1.5 text-xs font-semibold"
+        className="backdrop-blur-md px-2.5 sm:px-3 py-2 rounded-full border bg-slate-900/80 hover:bg-slate-800 text-slate-200 border-slate-700 shadow-lg transition-all flex items-center gap-1.5 text-xs font-semibold"
         title="Copy shareable link for this pattern"
       >
         {copied ? <Check size={15} className="text-emerald-400" /> : <Share2 size={15} />}
@@ -115,7 +115,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           <button
             type="button"
             onClick={() => setExportOpen((o) => !o)}
-            className="backdrop-blur-md px-3 py-2 rounded-full border bg-cyan-600/90 hover:bg-cyan-500 text-white border-cyan-400/60 shadow-lg transition-all flex items-center gap-1.5 text-xs font-semibold"
+            className="backdrop-blur-md px-2.5 sm:px-3 py-2 rounded-full border bg-cyan-600/90 hover:bg-cyan-500 text-white border-cyan-400/60 shadow-lg transition-all flex items-center gap-1.5 text-xs font-semibold"
             title="Export PNG, SVG, 3D OBJ, or Record Video"
           >
             <Download size={15} />

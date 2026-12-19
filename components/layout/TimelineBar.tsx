@@ -30,7 +30,7 @@ export const TimelineBar: React.FC<TimelineBarProps> = ({
     config.textModeStyle === TextModeStyle.DualWordShadow;
 
   return (
-    <div className="bg-slate-900/90 backdrop-blur border-t border-slate-800 px-3 sm:px-4 py-2 flex flex-wrap sm:flex-nowrap items-center gap-3 shrink-0 z-10 select-none">
+    <div className="bg-slate-900/90 backdrop-blur border-t border-slate-800 px-3 sm:px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex flex-nowrap items-center gap-2.5 sm:gap-3 shrink-0 z-10 select-none">
       {/* Playback Controls */}
       <div className="flex items-center gap-1.5 shrink-0">
         <button
