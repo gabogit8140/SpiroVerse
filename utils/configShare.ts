@@ -49,6 +49,19 @@ export const SpiroConfigSchema = z.object({
   calligraphicWidth: z.boolean().default(DEFAULT_CONFIG.calligraphicWidth),
   dualWordFourier: z.boolean().default(DEFAULT_CONFIG.dualWordFourier),
 
+  sequenceEnabled: z.boolean().default(DEFAULT_CONFIG.sequenceEnabled),
+  sequenceItems: z
+    .array(
+      z.object({
+        id: z.string().max(32),
+        backWord: z.string().max(16),
+        floorWord: z.string().max(16),
+      })
+    )
+    .max(12)
+    .default(DEFAULT_CONFIG.sequenceItems),
+  sequenceHoldSeconds: z.number().min(2).max(20).default(DEFAULT_CONFIG.sequenceHoldSeconds),
+
   bloomEnabled: z.boolean().default(DEFAULT_CONFIG.bloomEnabled),
   bloomStrength: z.number().min(0).max(2).default(DEFAULT_CONFIG.bloomStrength),
   autoOrbitOnFinish: z.boolean().default(DEFAULT_CONFIG.autoOrbitOnFinish),

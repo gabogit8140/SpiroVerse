@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import * as THREE from 'three';
 import {
   SpiroConfig,
@@ -44,6 +44,7 @@ export const useSpiroController = () => {
   const [isRecordingModalOpen, setIsRecordingModalOpen] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>(CameraPreset.Hero);
   const [cameraPresetTrigger, setCameraPresetTrigger] = useState(0);
+  const [sequenceIndex, setSequenceIndex] = useState(0);
 
   const latestPathsRef = useRef<THREE.Vector3[][]>([]);
 
@@ -51,18 +52,38 @@ export const useSpiroController = () => {
     latestPathsRef.current = paths;
   }, []);
 
-  // Auto-compute Fourier epicycles and optimal harmonic count when text or Fourier mode changes
+  const isSequenceActive =
+    config.generatorMode === GeneratorMode.Text &&
+    config.sequenceEnabled &&
+    config.sequenceItems.length > 0;
+
+  const safeSequenceIndex = isSequenceActive
+    ? Math.min(sequenceIndex, config.sequenceItems.length - 1)
+    : 0;
+
+  const activeConfig = useMemo<SpiroConfig>(() => {
+    if (!isSequenceActive) return config;
+    const item = config.sequenceItems[safeSequenceIndex];
+    if (!item) return config;
+    return {
+      ...config,
+      textPhrase: item.backWord,
+      textPhraseFloor: item.floorWord,
+    };
+  }, [config, isSequenceActive, safeSequenceIndex]);
+
+  // Auto-compute Fourier epicycles and optimal harmonic count when active text or Fourier mode changes
   useEffect(() => {
-    if (config.generatorMode === GeneratorMode.Text && config.textPhrase.trim()) {
+    if (activeConfig.generatorMode === GeneratorMode.Text && activeConfig.textPhrase.trim()) {
       const timeoutId = setTimeout(() => {
         if (
-          config.textModeStyle === TextModeStyle.DualWordShadow &&
-          config.dualWordFourier
+          activeConfig.textModeStyle === TextModeStyle.DualWordShadow &&
+          activeConfig.dualWordFourier
         ) {
           const { backFourier, floorFourier } = generateDualWordFourierData(
-            config.textPhrase,
-            config.textPhraseFloor,
-            config.textFontStyle,
+            activeConfig.textPhrase,
+            activeConfig.textPhraseFloor,
+            activeConfig.textFontStyle,
             1.0,
             360
           );
@@ -75,9 +96,9 @@ export const useSpiroController = () => {
         }
 
         const { points: loopPoints } = generateFourierTextLoop(
-          config.textPhrase,
+          activeConfig.textPhrase,
           1.0,
-          config.textFontStyle,
+          activeConfig.textFontStyle,
           360
         );
         if (loopPoints.length === 0) {
@@ -88,7 +109,7 @@ export const useSpiroController = () => {
         const fourier = dft(loopPoints);
         setFourierData(fourier);
 
-        if (config.textModeStyle === TextModeStyle.FourierEpicycle) {
+        if (activeConfig.textModeStyle === TextModeStyle.FourierEpicycle) {
           const optimal = computeOptimalEpicycleCount(fourier, [], 0.995);
           setConfig((prev) =>
             prev.fourierCount === optimal ? prev : { ...prev, fourierCount: optimal }
@@ -99,21 +120,52 @@ export const useSpiroController = () => {
       return () => clearTimeout(timeoutId);
     }
   }, [
-    config.textPhrase,
-    config.textPhraseFloor,
-    config.textFontStyle,
-    config.textModeStyle,
-    config.dualWordFourier,
-    config.generatorMode,
+    activeConfig.textPhrase,
+    activeConfig.textPhraseFloor,
+    activeConfig.textFontStyle,
+    activeConfig.textModeStyle,
+    activeConfig.dualWordFourier,
+    activeConfig.generatorMode,
   ]);
 
+  const handleJumpToSlide = useCallback((idx: number) => {
+    setSequenceIndex(idx);
+    setRedrawTrigger((prev) => prev + 1);
+    setIsPlaying(true);
+    setCameraPreset(CameraPreset.Hero);
+    setCameraPresetTrigger((prev) => prev + 1);
+  }, []);
+
+  const handleSequenceStepComplete = useCallback(() => {
+    if (!isSequenceActive) return;
+    const total = config.sequenceItems.length;
+    if (safeSequenceIndex < total - 1) {
+      setSequenceIndex(safeSequenceIndex + 1);
+      setRedrawTrigger((prev) => prev + 1);
+      setCameraPreset(CameraPreset.Hero);
+      setCameraPresetTrigger((prev) => prev + 1);
+    } else if (isRecording) {
+      // Auto-stop recording after the final message finishes its reveal!
+      setIsRecording(false);
+    } else {
+      // Loop back to the first message for continuous preview
+      setSequenceIndex(0);
+      setRedrawTrigger((prev) => prev + 1);
+      setCameraPreset(CameraPreset.Hero);
+      setCameraPresetTrigger((prev) => prev + 1);
+    }
+  }, [isSequenceActive, config.sequenceItems.length, safeSequenceIndex, isRecording]);
+
   const handlePlay = useCallback(() => {
+    if (isSequenceActive) {
+      setSequenceIndex(0);
+    }
     setRedrawTrigger((prev) => prev + 1);
     setIsPlaying(true);
     if (typeof window !== 'undefined' && window.innerWidth <= 768) {
       setSidebarOpen(false);
     }
-  }, []);
+  }, [isSequenceActive]);
 
   const togglePause = useCallback(() => {
     setIsPlaying((prev) => !prev);
@@ -184,6 +236,7 @@ export const useSpiroController = () => {
 
   const handleStartRecording = useCallback((format: string) => {
     setConfig((prev) => ({ ...prev, videoFormat: format }));
+    setSequenceIndex(0);
     setIsRecording(true);
     setRedrawTrigger((prev) => prev + 1);
     setIsPlaying(true);
@@ -217,7 +270,12 @@ export const useSpiroController = () => {
 
   return {
     config,
+    activeConfig,
     setConfig,
+    sequenceIndex: safeSequenceIndex,
+    isSequenceActive,
+    handleJumpToSlide,
+    handleSequenceStepComplete,
     isSidebarOpen,
     setSidebarOpen,
     redrawTrigger,

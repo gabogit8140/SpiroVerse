@@ -11,7 +11,12 @@ import { PanelLeftOpen, PanelLeftClose, SlidersHorizontal } from 'lucide-react';
 const App: React.FC = () => {
   const {
     config,
+    activeConfig,
     setConfig,
+    sequenceIndex,
+    isSequenceActive,
+    handleJumpToSlide,
+    handleSequenceStepComplete,
     isSidebarOpen,
     setSidebarOpen,
     redrawTrigger,
@@ -64,6 +69,8 @@ const App: React.FC = () => {
         fourierData={fourierData}
         setFourierData={setFourierData}
         onApplyPreset={handleApplyPreset}
+        sequenceIndex={sequenceIndex}
+        onJumpToSlide={handleJumpToSlide}
       />
 
       <div className="flex-1 relative flex flex-col min-h-0 min-w-0 w-full transition-all duration-300">
@@ -118,7 +125,7 @@ const App: React.FC = () => {
         </div>
 
         <SpiroCanvas
-          config={config}
+          config={activeConfig}
           redrawTrigger={redrawTrigger}
           downloadTrigger={downloadTrigger}
           isRecording={isRecording}
@@ -132,6 +139,10 @@ const App: React.FC = () => {
           cameraPresetTrigger={cameraPresetTrigger}
           onSelectCameraPreset={handleSelectCameraPreset}
           onPathsReady={handlePathsReady}
+          isSequenceActive={isSequenceActive}
+          sequenceIndex={sequenceIndex}
+          sequenceTotal={config.sequenceItems.length}
+          onSequenceStepComplete={handleSequenceStepComplete}
         />
       </div>
       <InstallPrompt />

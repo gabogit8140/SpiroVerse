@@ -21,6 +21,10 @@ interface SpiroCanvasProps {
   cameraPresetTrigger: number;
   onSelectCameraPreset: (preset: CameraPreset) => void;
   onPathsReady: (paths: THREE.Vector3[][]) => void;
+  isSequenceActive?: boolean;
+  sequenceIndex?: number;
+  sequenceTotal?: number;
+  onSequenceStepComplete?: () => void;
 }
 
 export const SpiroCanvas: React.FC<SpiroCanvasProps> = ({
@@ -38,6 +42,10 @@ export const SpiroCanvas: React.FC<SpiroCanvasProps> = ({
   cameraPresetTrigger,
   onSelectCameraPreset,
   onPathsReady,
+  isSequenceActive = false,
+  sequenceIndex = 0,
+  sequenceTotal = 0,
+  onSequenceStepComplete,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
@@ -95,6 +103,7 @@ export const SpiroCanvas: React.FC<SpiroCanvasProps> = ({
                 onProgress={(val) => {
                   if (scrubProgress === null) setProgress(val);
                 }}
+                onSequenceStepComplete={onSequenceStepComplete}
                 scrubProgress={scrubProgress}
                 cameraPreset={cameraPreset}
                 cameraPresetTrigger={cameraPresetTrigger}
@@ -116,6 +125,18 @@ export const SpiroCanvas: React.FC<SpiroCanvasProps> = ({
               />
             )}
           </>
+        )}
+
+        {/* Subtle Sequence Indicator Pill */}
+        {isSequenceActive && (
+          <div className="pointer-events-none absolute top-14 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 bg-slate-900/75 backdrop-blur-md border border-slate-700/70 rounded-full px-3 py-1 text-[11px] font-semibold text-slate-200 shadow-lg whitespace-nowrap max-w-[92vw] overflow-hidden">
+            <span className="px-1.5 py-0.5 rounded-full bg-indigo-500/30 text-indigo-200 font-mono text-[10px]">
+              {sequenceIndex + 1}/{sequenceTotal}
+            </span>
+            <span className="text-indigo-200 uppercase truncate">{config.textPhrase}</span>
+            <span className="text-slate-500">|</span>
+            <span className="text-cyan-200 uppercase truncate">{config.textPhraseFloor}</span>
+          </div>
         )}
 
         {/* Floating Camera View Selector (3D Mode) */}

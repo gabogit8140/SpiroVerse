@@ -35,6 +35,8 @@ interface ControlsProps {
   fourierData?: Complex[];
   setFourierData?: (data: Complex[]) => void;
   onApplyPreset?: (preset: StudioPreset) => void;
+  sequenceIndex?: number;
+  onJumpToSlide?: (idx: number) => void;
 }
 
 type SidebarTab = 'create' | 'walls' | 'style';
@@ -44,6 +46,8 @@ export const Controls: React.FC<ControlsProps> = ({
   setConfig,
   fourierData,
   onApplyPreset,
+  sequenceIndex = 0,
+  onJumpToSlide,
 }) => {
   const [activeTab, setActiveTab] = useState<SidebarTab>('create');
 
@@ -216,7 +220,13 @@ export const Controls: React.FC<ControlsProps> = ({
 
             {/* Mode-Specific Controls */}
             {config.generatorMode === GeneratorMode.Text && (
-              <LetterControls config={config} setConfig={setConfig} fourierData={fourierData} />
+              <LetterControls
+                config={config}
+                setConfig={setConfig}
+                fourierData={fourierData}
+                sequenceIndex={sequenceIndex}
+                onJumpToSlide={onJumpToSlide}
+              />
             )}
 
             {config.generatorMode === GeneratorMode.Spirograph && (

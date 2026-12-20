@@ -7,11 +7,14 @@ import {
 } from '../../types';
 import { Sparkles, Layers, Orbit, PenTool } from 'lucide-react';
 import { ControlSlider } from './ControlUI';
+import { SequenceControls } from './SequenceControls';
 
 interface LetterControlsProps {
   config: SpiroConfig;
   setConfig: React.Dispatch<React.SetStateAction<SpiroConfig>>;
   fourierData?: Complex[];
+  sequenceIndex?: number;
+  onJumpToSlide?: (idx: number) => void;
 }
 
 const MODE_OPTIONS: {
@@ -50,6 +53,8 @@ export const LetterControls: React.FC<LetterControlsProps> = ({
   config,
   setConfig,
   fourierData = [],
+  sequenceIndex = 0,
+  onJumpToSlide,
 }) => {
   const update = <K extends keyof SpiroConfig>(key: K, value: SpiroConfig[K]) => {
     setConfig((prev) => ({ ...prev, [key]: value }));
@@ -99,68 +104,104 @@ export const LetterControls: React.FC<LetterControlsProps> = ({
         </div>
       </div>
 
-      {/* Text Inputs */}
-      <div className="bg-slate-800/50 border border-slate-700/70 rounded-xl p-3 space-y-3">
-        <div className="space-y-1.5">
-          <label className="flex items-center gap-2 text-xs font-medium text-indigo-200">
-            <span className="w-2 h-2 rounded-full bg-indigo-400 inline-block" />
-            {config.textModeStyle === TextModeStyle.DualWordShadow
-              ? 'Back Wall Word'
-              : 'Word or Phrase'}
-          </label>
-          <input
-            type="text"
-            value={config.textPhrase}
-            onChange={(e) => update('textPhrase', e.target.value)}
-            className="w-full bg-slate-950/80 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white tracking-wider uppercase focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
-            placeholder="SPIRO"
-            maxLength={14}
-          />
-        </div>
-
-        {config.textModeStyle === TextModeStyle.DualWordShadow && (
-          <div className="space-y-2.5">
-            <div className="space-y-1.5">
-              <label className="flex items-center gap-2 text-xs font-medium text-cyan-200">
-                <span className="w-2 h-2 rounded-full bg-cyan-400 inline-block" />
-                Floor Shadow Word
-              </label>
-              <input
-                type="text"
-                value={config.textPhraseFloor}
-                onChange={(e) => update('textPhraseFloor', e.target.value)}
-                className="w-full bg-slate-950/80 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white tracking-wider uppercase focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none"
-                placeholder="VERSE"
-                maxLength={14}
-              />
-            </div>
-
-            <label className="flex items-center justify-between bg-violet-500/10 border border-violet-500/30 rounded-lg px-2.5 py-2 cursor-pointer">
-              <div>
-                <div className="text-xs font-semibold text-violet-100 flex items-center gap-1.5">
-                  <Orbit size={13} className="text-violet-400" />
-                  Draw with Fourier Epicycles
-                </div>
-                <div className="text-[10px] text-violet-200/75">
-                  Spinning gears on both Back Wall &amp; Floor!
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={config.dualWordFourier}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  update('dualWordFourier', checked);
-                  if (checked && config.fourierCount < 90) {
-                    update('fourierCount', 110);
-                  }
-                }}
-                className="w-4 h-4 accent-violet-500 cursor-pointer"
-              />
+      {/* Text Inputs (hidden when Chained Message Sequence is active to avoid confusion) */}
+      {!config.sequenceEnabled && (
+        <div className="bg-slate-800/50 border border-slate-700/70 rounded-xl p-3 space-y-3">
+          <div className="space-y-1.5">
+            <label className="flex items-center gap-2 text-xs font-medium text-indigo-200">
+              <span className="w-2 h-2 rounded-full bg-indigo-400 inline-block" />
+              {config.textModeStyle === TextModeStyle.DualWordShadow
+                ? 'Back Wall Word'
+                : 'Word or Phrase'}
             </label>
+            <input
+              type="text"
+              value={config.textPhrase}
+              onChange={(e) => update('textPhrase', e.target.value)}
+              className="w-full bg-slate-950/80 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white tracking-wider uppercase focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+              placeholder="SPIRO"
+              maxLength={16}
+            />
           </div>
-        )}
-      </div>
+
+          {config.textModeStyle === TextModeStyle.DualWordShadow && (
+            <div className="space-y-2.5">
+              <div className="space-y-1.5">
+                <label className="flex items-center gap-2 text-xs font-medium text-cyan-200">
+                  <span className="w-2 h-2 rounded-full bg-cyan-400 inline-block" />
+                  Floor Shadow Word
+                </label>
+                <input
+                  type="text"
+                  value={config.textPhraseFloor}
+                  onChange={(e) => update('textPhraseFloor', e.target.value)}
+                  className="w-full bg-slate-950/80 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white tracking-wider uppercase focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none"
+                  placeholder="VERSE"
+                  maxLength={16}
+                />
+              </div>
+
+              <label className="flex items-center justify-between bg-violet-500/10 border border-violet-500/30 rounded-lg px-2.5 py-2 cursor-pointer">
+                <div>
+                  <div className="text-xs font-semibold text-violet-100 flex items-center gap-1.5">
+                    <Orbit size={13} className="text-violet-400" />
+                    Draw with Fourier Epicycles
+                  </div>
+                  <div className="text-[10px] text-violet-200/75">
+                    Spinning gears on both Back Wall &amp; Floor!
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={config.dualWordFourier}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    update('dualWordFourier', checked);
+                    if (checked && config.fourierCount < 90) {
+                      update('fourierCount', 110);
+                    }
+                  }}
+                  className="w-4 h-4 accent-violet-500 cursor-pointer"
+                />
+              </label>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Chained Multi-Scene Video Sequence */}
+      <SequenceControls
+        config={config}
+        setConfig={setConfig}
+        activeIndex={sequenceIndex}
+        onJumpToSlide={onJumpToSlide}
+      />
+
+      {config.sequenceEnabled && config.textModeStyle === TextModeStyle.DualWordShadow && (
+        <label className="flex items-center justify-between bg-violet-500/10 border border-violet-500/30 rounded-xl px-3 py-2.5 cursor-pointer">
+          <div>
+            <div className="text-xs font-semibold text-violet-100 flex items-center gap-1.5">
+              <Orbit size={13} className="text-violet-400" />
+              Draw Sequence with Fourier Epicycles
+            </div>
+            <div className="text-[10px] text-violet-200/75">
+              Spinning gears on both Back Wall &amp; Floor!
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={config.dualWordFourier}
+            onChange={(e) => {
+              const checked = e.target.checked;
+              update('dualWordFourier', checked);
+              if (checked && config.fourierCount < 90) {
+                update('fourierCount', 110);
+              }
+            }}
+            className="w-4 h-4 accent-violet-500 cursor-pointer"
+          />
+        </label>
+      )}
 
       {/* Font Style */}
       <div className="space-y-2">

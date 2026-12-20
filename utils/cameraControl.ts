@@ -94,16 +94,16 @@ export function stepAutoOrbit(
   orbitTime: number,
   distToFitGlobal: number,
   floorY: number,
-  delta: number
+  delta: number,
+  cycleDuration: number = 16.0
 ): void {
   const hero = getCameraPresetPose(CameraPreset.Hero, distToFitGlobal, floorY);
   const back = getCameraPresetPose(CameraPreset.BackWall, distToFitGlobal, floorY);
   const floor = getCameraPresetPose(CameraPreset.Floor, distToFitGlobal, floorY);
   const side = getCameraPresetPose(CameraPreset.SideWall, distToFitGlobal, floorY);
 
-  // 16-second seamless showcase cycle passing directly through Back Wall, Floor, and Side Wall views
-  const cycleDuration = 16.0;
-  const u = (orbitTime % cycleDuration) / cycleDuration;
+  // Seamless showcase cycle passing directly through Back Wall, Floor, and Side Wall views
+  const u = (orbitTime % Math.max(1.0, cycleDuration)) / Math.max(1.0, cycleDuration);
 
   const waypoints: { t: number; pose: CameraPose }[] = [
     { t: 0.0, pose: hero },

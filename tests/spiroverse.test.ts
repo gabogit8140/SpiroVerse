@@ -144,6 +144,29 @@ describe('URL Config Sharing (Zod Validation)', () => {
     expect(decodeConfigFromHash('#cfg=!!!not-base64!!!')).toBeNull();
     expect(decodeConfigFromHash('#other=123')).toBeNull();
   });
+
+  it('round-trips chained message sequence config including Canal+ characters', () => {
+    const custom = {
+      ...DEFAULT_CONFIG,
+      sequenceEnabled: true,
+      sequenceHoldSeconds: 7.5,
+      sequenceItems: [
+        { id: 's1', backWord: 'MERRY', floorWord: 'CHRISTMAS' },
+        { id: 's2', backWord: 'TO CANAL+', floorWord: 'FINANCE' },
+      ],
+    };
+    const decoded = decodeConfigFromHash(encodeConfigToHash(custom));
+    expect(decoded).not.toBeNull();
+    expect(decoded?.sequenceEnabled).toBe(true);
+    expect(decoded?.sequenceHoldSeconds).toBe(7.5);
+    expect(decoded?.sequenceItems).toHaveLength(2);
+    expect(decoded?.sequenceItems[1].backWord).toBe('TO CANAL+');
+
+    const paths1 = generateDualWord3DPaths('MERRY', 'CHRISTMAS', TextFontStyle.Architectural, 1.0);
+    const paths2 = generateDualWord3DPaths('TO CANAL+', 'FINANCE', TextFontStyle.Architectural, 1.0);
+    expect(paths1.length).toBeGreaterThan(5);
+    expect(paths2.length).toBeGreaterThan(5);
+  });
 });
 
 describe('Vector & 3D Exporters', () => {

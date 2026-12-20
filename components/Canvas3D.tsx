@@ -40,6 +40,7 @@ interface Canvas3DProps {
   isRecording?: boolean;
   onStop?: () => void;
   onProgress?: (progress: number) => void;
+  onSequenceStepComplete?: () => void;
   scrubProgress: number | null;
   cameraPreset: CameraPreset;
   cameraPresetTrigger: number;
@@ -73,6 +74,7 @@ export const Canvas3D: React.FC<Canvas3DProps> = ({
   isRecording = false,
   onStop,
   onProgress,
+  onSequenceStepComplete,
   scrubProgress,
   cameraPreset,
   cameraPresetTrigger,
@@ -243,6 +245,7 @@ export const Canvas3D: React.FC<Canvas3DProps> = ({
     rotorPath,
     onProgress,
     onStop,
+    onSequenceStepComplete,
     redrawTrigger,
     scrubProgress,
     cameraPreset,

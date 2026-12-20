@@ -83,6 +83,12 @@ export interface ProjectionRange {
   vEnd: number;
 }
 
+export interface MessageSequenceItem {
+  id: string;
+  backWord: string;
+  floorWord: string;
+}
+
 export interface SpiroConfig {
   renderMode: RenderMode;
   generatorMode: GeneratorMode;
@@ -122,6 +128,11 @@ export interface SpiroConfig {
   textFontStyle: TextFontStyle;
   calligraphicWidth: boolean;
   dualWordFourier: boolean;
+
+  // Chained Message Sequence (Multi-Scene Video)
+  sequenceEnabled: boolean;
+  sequenceItems: MessageSequenceItem[];
+  sequenceHoldSeconds: number;
 
   // Visuals & Camera
   bloomEnabled: boolean;
@@ -169,6 +180,13 @@ export const DEFAULT_CONFIG: SpiroConfig = {
   textFontStyle: TextFontStyle.Calligraphy,
   calligraphicWidth: true,
   dualWordFourier: false,
+
+  sequenceEnabled: false,
+  sequenceItems: [
+    { id: 'msg-1', backWord: 'MERRY', floorWord: 'CHRISTMAS' },
+    { id: 'msg-2', backWord: 'TO CANAL+', floorWord: 'FINANCE' },
+  ],
+  sequenceHoldSeconds: 6,
 
   bloomEnabled: true,
   bloomStrength: 0.35,

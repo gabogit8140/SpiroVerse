@@ -13,6 +13,8 @@ interface SidebarProps {
   fourierData?: Complex[];
   setFourierData?: (data: Complex[]) => void;
   onApplyPreset?: (preset: StudioPreset) => void;
+  sequenceIndex?: number;
+  onJumpToSlide?: (idx: number) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -23,6 +25,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   fourierData,
   setFourierData,
   onApplyPreset,
+  sequenceIndex = 0,
+  onJumpToSlide,
 }) => {
   return (
     <>
@@ -72,6 +76,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
             fourierData={fourierData}
             setFourierData={setFourierData}
             onApplyPreset={onApplyPreset}
+            sequenceIndex={sequenceIndex}
+            onJumpToSlide={onJumpToSlide}
           />
         </div>
 

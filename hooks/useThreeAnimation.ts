@@ -52,6 +52,7 @@ interface UseThreeAnimationProps {
   rotorPath: PathPoint[];
   onProgress?: (val: number) => void;
   onStop?: () => void;
+  onSequenceStepComplete?: () => void;
   redrawTrigger: number;
   scrubProgress: number | null;
   cameraPreset: CameraPreset;
@@ -87,6 +88,7 @@ export const useThreeAnimation = ({
   rotorPath,
   onProgress,
   onStop,
+  onSequenceStepComplete,
   redrawTrigger,
   scrubProgress,
   cameraPreset,
@@ -101,6 +103,7 @@ export const useThreeAnimation = ({
   const userInteractingRef = useRef(false);
   const hasAutoPositionedRef = useRef(false);
   const orbitTimeRef = useRef(0);
+  const sequenceFiredRef = useRef(false);
 
   // Stop automated camera transition/orbit immediately when user drags
   useEffect(() => {
@@ -151,6 +154,7 @@ export const useThreeAnimation = ({
       drawingProgress.current = 0;
       wasCompleteRef.current = false;
       orbitTimeRef.current = 0;
+      sequenceFiredRef.current = false;
     } else if (wasCompleteRef.current && totalPoints > 0) {
       drawingProgress.current = totalPoints - 1;
     } else {
@@ -278,6 +282,20 @@ export const useThreeAnimation = ({
           onProgress(pct);
         }
 
+        // Advance hold timer when finished (used for auto-orbit & chained message sequence)
+        if (isDone && isPlaying) {
+          orbitTimeRef.current += delta;
+          if (
+            config.sequenceEnabled &&
+            onSequenceStepComplete &&
+            !sequenceFiredRef.current &&
+            orbitTimeRef.current >= config.sequenceHoldSeconds
+          ) {
+            sequenceFiredRef.current = true;
+            onSequenceStepComplete();
+          }
+        }
+
         // Camera preset glide or cinematic 3-plane auto-orbit finale (Hero -> Back Wall -> Floor -> Side Wall)
         if (cameraTargetPoseRef.current) {
           const settled = stepCameraTransition({
@@ -293,12 +311,12 @@ export const useThreeAnimation = ({
           isPlaying &&
           !userInteractingRef.current
         ) {
-          orbitTimeRef.current += delta;
           const vFOV = (45 * Math.PI) / 180;
           const aspect = Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight));
           const distToFitGlobal =
             (globalRadius * 1.45) / (Math.min(aspect, 1.1) * Math.tan(vFOV / 2));
-          stepAutoOrbit(camera, controls, orbitTimeRef.current, distToFitGlobal, floorY, delta);
+          const tourDuration = config.sequenceEnabled ? config.sequenceHoldSeconds : 16.0;
+          stepAutoOrbit(camera, controls, orbitTimeRef.current, distToFitGlobal, floorY, delta, tourDuration);
         } else {
           controls.update();
         }
@@ -346,6 +364,7 @@ export const useThreeAnimation = ({
     rotorPath,
     onProgress,
     onStop,
+    onSequenceStepComplete,
     scrubProgress,
   ]);
 };
